@@ -24,16 +24,8 @@ local search = ""
 local sortKey, ascending = "when", false
 local picked = nil   -- the GUID of the row picked last
 
-local function Name(row) return row.link and row.link:match("%[(.-)%]") or ("item " .. tostring(row.itemID)) end
-
-local function Level(row)
-  local link = row.link
-  if type(link) ~= "string" then return nil end
-  local ok, _, _, _, equipLoc = pcall(C_Item.GetItemInfoInstant, link)
-  if not ok or not CobysLootSweeper.Facts.IsGearSlot(equipLoc) then return nil end
-  local okL, level = pcall(C_Item.GetDetailedItemLevelInfo, link)
-  return okL and type(level) == "number" and level > 0 and level or nil
-end
+local function Name(row) return CobysLootSweeper.Utilities.LinkName(row.link, row.itemID) end
+local function Level(row) return CobysLootSweeper.Utilities.LinkLevel(row.link) end
 
 -- Rows(query): the ignored copies, as the table shows them, matching the
 -- search (item or run name), in the order asked for
@@ -138,7 +130,7 @@ function IgnoredView.Build(window, top, bottom, barTop)
       IgnoredView.Refresh()
     end,
     selected = function(row) return row.guid == picked end,
-    empty = "Nothing ignored. Right-click an item in the list and choose Ignore to hide its copies.",
+    empty = "Nothing hidden. Right-click an item and choose Hide From List to hide its copies.",
   })
   v.table.frame:SetAllPoints(frame)
   v.unignore = UI.CreateButton(window, {
@@ -167,7 +159,7 @@ function IgnoredView.Refresh()
   for _, row in ipairs(rows) do if row.guid == picked then still = true end end
   if not still then picked = nil end
   v.table:SetEmptyText(search ~= "" and "Nothing ignored matches that search."
-    or "Nothing ignored. Right-click an item in the list and choose Ignore to hide its copies.")
+    or "Nothing hidden. Right-click an item and choose Hide From List to hide its copies.")
   v.table:SetRows(rows)
   v.unignore:SetEnabled(picked ~= nil)
 end

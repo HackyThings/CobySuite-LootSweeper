@@ -91,7 +91,7 @@ CobySuite_CobysLootSweeper.Slash.Register({
         run = function() CobysLootSweeper.Runs.Stop() end },
       { name = "forget", help = "Forget the remaining loot (the items stay in your bags)",
         run = function() CobysLootSweeper.UI.ConfirmForget() end },
-      { name = "kept", help = "Open Your lists: kept items, remembered Sells and blocked places",
+      { name = "kept", help = "Open Your lists: kept items, blocked places and the Sells an earlier version remembered",
         run = function() CobysLootSweeper.Config.OpenSettings("lists") end },
       { name = "block", help = "Never track where you stand (undo it in /ls kept)",
         run = function() CobysLootSweeper.Runs.BlockHere() end },

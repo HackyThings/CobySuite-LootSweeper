@@ -165,7 +165,6 @@ function Seller.Verify(target)
   local ledger = CobysLootSweeper.Runs.Ledger()
   if not CobysLootSweeper.Ledger.IsSellable(ledger, target.guid, info.stackCount) then return nil, "not run loot" end
   local entry = ledger.pile[target.guid]
-  CobysLootSweeper.Facts.BeginRead()   -- what is worn now, for the gear rules
   local facts = CobysLootSweeper.Facts.Read(bag, slot, info)
   if not facts then return nil, "unreadable" end
   local pref, remembered = CobysLootSweeper.Prefs.For(entry)
@@ -225,10 +224,16 @@ local function Await(target, bag, slot, runToken, deadline)
   local ok, guid = pcall(seams.SlotGUID, bag, slot)
   if ok and guid ~= target.guid then
     local after = BagGUIDs()
-    if after[target.guid] then return Finish("stopped", NOT_SOLD) end
+    if after[target.guid] then
+      Debug().Warn("SELL", "%s moved to another slot instead of selling", tostring(target.name or target.itemID))
+      return Finish("stopped", NOT_SOLD)
+    end
     return Confirmed(target, after, runToken)
   end
-  if seams.Now() >= deadline then return Finish("stopped", NOT_SOLD) end
+  if seams.Now() >= deadline then
+    Debug().Warn("SELL", "%s was still in its slot after %.1f s", tostring(target.name or target.itemID), Seller.TIMEOUT)
+    return Finish("stopped", NOT_SOLD)
+  end
   seams.After(Seller.POLL, function() Await(target, bag, slot, runToken, deadline) end)
 end
 
@@ -240,6 +245,8 @@ Step = function()
   if not target then return Finish("done", DoneMessage()) end
   local bag, slot = Seller.Verify(target)
   if not bag then
+    -- Verify gives the reason in the slot's place
+    Debug().Log("SELL", "Skipped %s: %s", tostring(target.name or target.itemID), tostring(slot))
     state.skipped = state.skipped + 1
     Fire()
     return Step()
@@ -252,7 +259,7 @@ Step = function()
   local ok, err = pcall(seams.Use, bag, slot)
   if inFlight then inFlight.inCall = false end
   if not ok then
-    Debug().Log("SELL", "The sale call failed: %s", tostring(err))
+    Debug().Warn("SELL", "The sale call failed: %s", tostring(err))
     return Finish("stopped", "The game didn't allow that sale. /ls debug has the details.")
   end
   Await(target, bag, slot, runToken, seams.Now() + Seller.TIMEOUT)

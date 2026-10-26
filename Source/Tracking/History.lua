@@ -75,12 +75,37 @@ local function RunStats(h, runId)
   return r
 end
 
+-- A record whose item is still in the pile, away or ignored: the item may
+-- yet be sold or come back, so its record must stay (a dropped one would
+-- count the item as looted again, or show a sale with nothing looted)
+local function StillWaiting(rec, ledger)
+  if type(rec) ~= "table" or (rec.outcome ~= nil and rec.outcome ~= "ignored") or type(ledger) ~= "table" then return false end
+  for _, list in ipairs({ ledger.pile, ledger.away, ledger.ignored }) do
+    if type(list) == "table" and list[rec.guid] ~= nil then return true end
+  end
+  return false
+end
+
+local function Ledger() return CobysLootSweeper.Runs.Ledger() end
+
+-- A run with nothing looted or sold says nothing: it never reaches the
+-- History tab's run list
+local function PruneRuns(h)
+  for id, r in pairs(h.runs) do
+    if type(r) ~= "table" or ((r.looted or 0) == 0 and (r.sold or 0) == 0) then h.runs[id] = nil end
+  end
+end
+
 local function Trim(h)
   if #h.records <= History.MAX then return end
   local keep = {}
   local drop = #h.records - History.MAX + History.TRIM
-  for i = drop + 1, #h.records do keep[#keep + 1] = h.records[i] end
+  local ledger = Ledger()
+  for i, rec in ipairs(h.records) do
+    if i > drop or StillWaiting(rec, ledger) then keep[#keep + 1] = rec end
+  end
   h.records = keep
+  PruneRuns(h)
   openFor = nil
 end
 
@@ -110,7 +135,7 @@ function History.Looted(guid, entry, now, moved)
     guid = guid, itemID = entry.itemID, link = entry.link, runId = entry.runId,
     run = CobysLootSweeper.Runs.RunName(entry.runId), at = now or time(),
     count = (entry.count or 0) + (entry.added or 0),
-    fromToken = entry.fromToken == true or nil,   -- a rescue keeps the token rule
+    fromToken = entry.fromToken == true or nil,   -- the piece came from a used token (kept through a rescue)
   }
   h.records[#h.records + 1] = rec
   index[guid] = rec
@@ -196,7 +221,7 @@ function History.OnChanges(changes, ledger, now)
   for _, c in ipairs(changes.released or {}) do
     if c.why == "equipped" then
       any = Close(c.guid, "equipped", nil, now) ~= nil or any
-    elseif c.why == "gone" then
+    elseif c.why == "gone" or c.why == "expired" then
       any = Close(c.guid, "left", nil, now) ~= nil or any
     elseif c.why == "moved" then
       any = Close(c.guid, "combined", nil, now) ~= nil or any
@@ -245,9 +270,10 @@ function History.LetGo(runId, now)
   Fire()
 end
 
+-- Only a run the history already holds (one that looted something)
 function History.RunEnded(runId, endedAt)
-  local r = RunStats(History.Data(), runId)
-  if r then r.endedAt = endedAt end
+  local r = type(runId) == "number" and History.Data().runs[runId]
+  if type(r) == "table" then r.endedAt = endedAt end
 end
 
 -- Records, newest first, matching an optional run and search text
@@ -312,11 +338,28 @@ function History.HasAny()
   return #h.records > 0 or h.totals.looted > 0 or h.totals.copper > 0 or h.totals.deleted > 0
 end
 
+-- Clear(): every record and total goes, but loot still waiting keeps its
+-- record (and its run's name and times), counted as looted again, so its
+-- sale later still has something to close
 function History.Clear()
   if CobysLootSweeper.Utilities.Guarded("clear history") then return end
   local char = CobysLootSweeper.Runs.Char()
+  local old, ledger = History.Data(), Ledger()
   char.history = nil
   openFor = nil
-  History.Data()
+  local h = History.Data()
+  for _, rec in ipairs(old.records) do
+    if StillWaiting(rec, ledger) then
+      -- waiting or ignored (an ignored copy can come back and sell)
+      h.records[#h.records + 1] = rec
+      h.totals.looted = h.totals.looted + 1
+      local was = type(rec.runId) == "number" and old.runs[rec.runId]
+      if type(was) == "table" and not h.runs[rec.runId] then
+        h.runs[rec.runId] = { name = was.name, startedAt = was.startedAt, endedAt = was.endedAt }
+      end
+      local r = RunStats(h, rec.runId)
+      if r then r.looted = r.looted + 1 end
+    end
+  end
   Fire()
 end

@@ -11,10 +11,11 @@
 -- the run the window's picker shows, and keeps every row the pick matches
 -- that Rules.Eligible lets a reviewed sale take: the protections always
 -- hold, an AH estimate above vendor never does (the player chose to
--- vendor), and items with no recent AH price or bound to the warband need
--- accept.noPrice or accept.warbound. What the pick matched but couldn't
--- take is counted by reason, and ignored copies are counted too, so the
--- panel can say what it left out and why.
+-- vendor), and accept.bucket keeps the sale to one tab's rows. Warbound
+-- items and items with no AH price are taken like any other and counted in
+-- the plan. What the pick matched but couldn't take is counted by reason,
+-- and ignored copies are counted too, so the panel can say what it left out
+-- and why.
 -------------------------------------------------------------------------------
 local Bulk = {}
 CobysLootSweeper.Bulk = Bulk
@@ -93,8 +94,10 @@ function Bulk.Matches(row, pick)
   return AxisMatches(pick.quality, facts.quality) and AxisMatches(pick.kind, Bulk.KindOf(facts.classID))
 end
 
+-- The row's own sort stands in for classifying it again (the seller checks
+-- each sale afresh)
 local function RowEligible(row, settings, accept)
-  return CobysLootSweeper.Rules.Eligible(row.entry, row.facts, row.quote, row.pref, settings, row.remembered, accept)
+  return CobysLootSweeper.Rules.Eligible(row.entry, row.facts, row.quote, row.pref, settings, row.remembered, accept, row)
 end
 
 local function InRun(runId, entry)
@@ -102,12 +105,12 @@ local function InRun(runId, entry)
 end
 
 -- Plan(runId, pick, accept) -> { rows (cheapest first), stacks, copper,
--- counts = { auction, noPrice, warbound, reagent, usable, consumable },
+-- counts = { auction, warbound, reagent, usable, consumable },
 -- left = { [code] = n }, why = { [code] = a reason }, ignored }
 function Bulk.Plan(runId, pick, accept)
   local settings = CobysLootSweeper.Rules.Settings()
   local plan = { rows = {}, copper = 0, left = {}, why = {}, ignored = 0,
-                 counts = { auction = 0, noPrice = 0, warbound = 0, reagent = 0, usable = 0, consumable = 0 } }
+                 counts = { auction = 0, warbound = 0, reagent = 0, usable = 0, consumable = 0 } }
   for _, row in ipairs(CobysLootSweeper.Pile.Rows()) do
     if InRun(runId, row.entry) and Bulk.Matches(row, pick) then
       local ok, code, reason, flags = RowEligible(row, settings, accept)
@@ -160,12 +163,13 @@ function Bulk.Options(runId, accept)
   return out
 end
 
--- The pick saved on this character: { preset, quality, kind, custom,
--- warbound, noPrice }; never a sale, only what was ticked
+-- The pick saved on this character: { preset, quality, kind, custom };
+-- never a sale, only what was ticked
 function Bulk.Saved()
   local char = CobysLootSweeper.Runs.Char()
   if type(char.bulk) ~= "table" then char.bulk = { preset = "junk" } end
   local b = char.bulk
+  b.warbound, b.noPrice = nil, nil   -- the switches of an earlier version
   if type(b.quality) ~= "table" then b.quality = {} end
   if type(b.kind) ~= "table" then b.kind = {} end
   if not Bulk.Preset(b.preset) then b.preset = "junk" end
@@ -178,6 +182,3 @@ function Bulk.PickOf(saved)
   return Bulk.Preset(saved.preset).pick
 end
 
-function Bulk.AcceptOf(saved)
-  return { warbound = saved.warbound == true, noPrice = saved.noPrice == true }
-end

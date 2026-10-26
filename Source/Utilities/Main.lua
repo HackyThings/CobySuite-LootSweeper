@@ -57,6 +57,29 @@ function Utilities.When(stamp, now)
   return date("%b ", stamp) .. tonumber(date("%d", stamp))
 end
 
+-- A saved record's item name, from its link ("item 1234" without one): the
+-- History and Ignored tables
+function Utilities.LinkName(link, itemID)
+  return type(link) == "string" and link:match("%[(.-)%]") or ("item " .. tostring(itemID))
+end
+
+-- Gear's item level from its link (the looted copy's own level), cached per
+-- link; nil for anything that isn't gear
+local levels = {}
+function Utilities.LinkLevel(link)
+  if type(link) ~= "string" then return nil end
+  if levels[link] == nil then
+    local level = false
+    local ok, _, _, _, equipLoc = pcall(C_Item.GetItemInfoInstant, link)
+    if ok and CobysLootSweeper.Facts.IsGearSlot(equipLoc) then
+      local okL, actual = pcall(C_Item.GetDetailedItemLevelInfo, link)
+      if okL and type(actual) == "number" and actual > 0 then level = actual end
+    end
+    levels[link] = level
+  end
+  return levels[link] or nil
+end
+
 -- Compact money for list columns: whole gold at or above 1g, silver and copper below
 function Utilities.GoldShort(copper)
   if type(copper) ~= "number" or copper <= 0 then return "-" end

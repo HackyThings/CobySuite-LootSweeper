@@ -120,7 +120,7 @@ function TrackOffer.Open(id)
   end
   shown = offer
   prompt:Ask(string.format(
-    "Track %s like old content? Only the loot from this run can be sold, and gear near what you wear stays protected.\n\nYes, Always Here remembers it under Your lists, and it then starts by itself.",
+    "Track %s like old content? Only the loot from this run can be sold.\n\nYes, Always Here remembers it under Your lists, and it then starts by itself.",
     offer.name or "this place"))
   return true
 end
@@ -157,6 +157,6 @@ function TrackOffer._test.Toast() return toast end
 
 EventUtil.ContinueOnAddOnLoaded("CobysLootSweeper", function()
   local ok, err = pcall(seams.Listen, OnLink)
-  if not ok then CobysLootSweeper.Debug.Log("UI", "The Track this run link can't be listened for: %s", tostring(err)) end
+  if not ok then CobysLootSweeper.Debug.Warn("UI", "The Track this run link can't be listened for: %s", tostring(err)) end
   C_Timer.After(0, function() U.RunOutOfCombat(Build, "CobysLootSweeperTrackOfferBuild") end)
 end)

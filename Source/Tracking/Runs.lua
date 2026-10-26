@@ -120,7 +120,7 @@ end
 -- Every step that can add to the pile ends here: an item the player keeps
 -- never stays in it (Prefs.Keep)
 local function WithoutKept(char, changes)
-  return Ledger.DropKept(char.ledger, CobysLootSweeper.Prefs.IsKept, changes)
+  return Ledger.DropKept(char.ledger, CobysLootSweeper.Prefs.KeptCheck(), changes)
 end
 
 function Runs.Char()
@@ -276,7 +276,7 @@ function Runs.Reconcile()
     if vetoes <= Runs.MAX_VETOES then
       complete, reason = false, "an item the game still places in a bag was missing"
     else
-      Debug().Log("TRACK", "A carried item stayed missing from %d reads; reading on", vetoes - 1)
+      Debug().Warn("TRACK", "A carried item stayed missing from %d reads; reading on", vetoes - 1)
       vetoes = 0
     end
   else
@@ -378,7 +378,7 @@ function Runs.SettleConversion(char, read, before, now)
   if not expect then return end
   local History = CobysLootSweeper.History
   if (now or 0) > expect.deadline then
-    Debug().Log("TRACK", "Nothing arrived from token %s in time", tostring(expect.itemID))
+    Debug().Warn("TRACK", "Nothing arrived from token %s in time", tostring(expect.itemID))
     if expect.consumed then History.Used(expect.guid, now) end
     expect = nil
     return
@@ -392,7 +392,7 @@ function Runs.SettleConversion(char, read, before, now)
     History.OnChanges(changes, char.ledger, now)
     Bus():Fire(Events.PileChanged)
   else
-    Debug().Log("TRACK", "Several new items after token %s; none claimed", tostring(expect.itemID))
+    Debug().Warn("TRACK", "Several new items after token %s; none claimed", tostring(expect.itemID))
   end
   expect = nil
 end
@@ -492,7 +492,7 @@ local function Summary(name)
   if s.vendor.count > 0 then
     parts[#parts + 1] = string.format("%d to sell (%s)", s.vendor.count, Utilities.Money(s.vendor.value))
   end
-  if s.post.count > 0 then parts[#parts + 1] = string.format("%d sellables", s.post.count) end
+  if s.post.count > 0 then parts[#parts + 1] = string.format("%d %s", s.post.count, CobySuite_CobysLootSweeper.Utilities.Plural(s.post.count, "sellable", "sellables")) end
   if s.keep.count > 0 then parts[#parts + 1] = string.format("%d protected", s.keep.count) end
   if s.cantsell and s.cantsell.count > 0 then parts[#parts + 1] = string.format("%d cannot be sold", s.cantsell.count) end
   return string.format("%s finished. Waiting from all your runs: %s.", name, table.concat(parts, ", "))
@@ -700,7 +700,7 @@ end
 -- import, the switch to account-wide lists)
 function Runs.LetGoKept()
   local char = Runs.Char()
-  SettleReleases(char, Ledger.DropKept(char.ledger, CobysLootSweeper.Prefs.IsKept))
+  SettleReleases(char, Ledger.DropKept(char.ledger, CobysLootSweeper.Prefs.KeptCheck()))
 end
 
 -- Ignore these copies (the menu's Ignore): hidden until un-ignored, on the

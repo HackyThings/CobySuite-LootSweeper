@@ -23,7 +23,6 @@ CobysLootSweeper.StepPanel = StepPanel
 
 local U = CobySuite_CobysLootSweeper.Utilities
 local UI = CobySuite_CobysLootSweeper.UI
-local Utilities = CobysLootSweeper.Utilities
 
 StepPanel.WAIT = 2.0
 StepPanel.POLL = 0.1
@@ -75,11 +74,10 @@ function StepPanel.Verify(mode, row)
   if not CobysLootSweeper.Ledger.IsSellable(ledger, row.guid, info.stackCount) then return nil, "not run loot" end
   if mode == "delete" then
     local entry = ledger.pile[row.guid]
-    CobysLootSweeper.Facts.BeginRead()   -- what is worn now, for the gear rules
     local facts = CobysLootSweeper.Facts.Read(bag, slot, info)
     if not facts then return nil, "unreadable" end
     local pref, remembered = CobysLootSweeper.Prefs.For(entry)
-    if not CobysLootSweeper.Rules.Deletable(entry, facts, pref, CobysLootSweeper.Rules.Settings(), remembered) then
+    if not CobysLootSweeper.Rules.Deletable(entry, facts, pref, remembered) then
       return nil, "protected"
     end
   end
@@ -107,12 +105,15 @@ end
 
 -- The price block (Task #160): what a vendor pays, what the AH would after
 -- its 5% cut (the same number the rules sort by), the difference worked
--- out, and how old the AH price is
+-- out, and how old the AH price is. Bound and warbound items have no AH
+-- estimate: the AH won't take them, which the panel says (Rules)
 function StepPanel.PriceLines(row)
   local vendor, ah = row.vendorValue or 0, row.ahValue
   local out = { vendor = Coins(vendor) }
   if not ah then
-    out.ah, out.ahMissing = "no recent price", true
+    local facts = row.facts or {}
+    out.ah = (facts.bound or facts.accountBound) and "can't be auctioned" or "no AH price"
+    out.ahMissing = true
     return out
   end
   out.ah = Coins(ah)
@@ -249,6 +250,7 @@ function StepPanel.DeleteCurrent()
   pcall(seams.Pickup, bag, slot)
   local ok, onCursor = pcall(seams.CursorItemID)
   if not ok or onCursor ~= row.entry.itemID then
+    Debug().Warn("SELL", "Delete of %s stopped: the cursor held %s", tostring(row.facts.name), tostring(onCursor))
     pcall(seams.ClearCursor)
     session.busy = false
     Paint("The game didn't pick that item up. Nothing was deleted.")
@@ -264,6 +266,7 @@ function StepPanel.DeleteCurrent()
       Debug().Log("SELL", "Deleted %s", tostring(row.facts.name))
       Advance(true, began)
     else
+      Debug().Warn("SELL", "Delete of %s didn't happen: still in the bags after %.1f s", tostring(row.facts.name), StepPanel.WAIT)
       pcall(seams.ClearCursor)
       if session ~= began then return end
       session.busy = false

@@ -88,9 +88,12 @@ local function Active()
 end
 
 -- The vendor opened (a new session from what the list holds now) or closed
+-- The baseline is the list as the vendor opens; when it can't be read
+-- then, the first read that can be is the baseline (an unreadable list is
+-- never taken as empty: every older entry would look new)
 function Buyback.OnMerchant(isOpen)
   if isOpen then
-    session = { seen = Read() or {}, fresh = {}, waiting = {} }
+    session = { seen = Read(), fresh = {}, waiting = {} }
   elseif session then
     session.closedAt = seams.Now()
   end
@@ -113,7 +116,9 @@ function Buyback.AfterRead(released)
   if not Active() then return end
   local cur = Read()
   if cur then
-    for _, e in ipairs(Added(session.seen, cur)) do session.fresh[#session.fresh + 1] = e end
+    if session.seen then
+      for _, e in ipairs(Added(session.seen, cur)) do session.fresh[#session.fresh + 1] = e end
+    end
     session.seen = cur
   end
   for _, c in ipairs(released or {}) do
@@ -133,7 +138,8 @@ function Buyback.AfterRead(released)
   session.waiting = still
 end
 
--- Tests: the session as it stands, and putting one back
+-- Tests: the diff, the session as it stands, and putting one back
+Buyback._test.Added = Added
 function Buyback._test.Session() return session end
 function Buyback._test.SetSession(s) session = s end
 

@@ -7,10 +7,9 @@
 -- the presets as stat tiles (All junk, Greens, Consumables, Materials,
 -- Sellables, Everything); Customize opens two columns of ticks, by
 -- quality and by kind, each with its count and gold (ticks add up within a
--- column and narrow across them). Two switches take warbound items and
--- items with no recent AH price, off by default. Below, the plan: stacks,
--- bag slots, gold, how many the AH values above vendor, the reagents and
--- the consumables you can use, and what was left out and why. One button
+-- column and narrow across them). Below, the plan: stacks, bag slots, gold,
+-- how many are worth more at the AH, the reagents, the consumables you can
+-- use and the warbound items, and what was left out and why. One button
 -- names the outcome ("Sell 21 stacks for 53g"), then one confirmation
 -- (CreateDialogPopup, unless "Ask before a bulk sale" is off). The scope is
 -- the main window's run picker; changing it repaints the plan and drops an
@@ -56,23 +55,19 @@ end
 -- The plan for what is ticked now
 -------------------------------------------------------------------------------
 local saleBucket = "vendor"
-local function Accept(saved)
-  local accept = Bulk().AcceptOf(saved)
-  accept.bucket = saleBucket
-  return accept
-end
+local function Accept() return { bucket = saleBucket } end
 
 function BulkSell.CurrentPlan()
   local saved = Bulk().Saved()
-  return Bulk().Plan(Scope(), Bulk().PickOf(saved), Accept(saved)), saved
+  return Bulk().Plan(Scope(), Bulk().PickOf(saved), Accept()), saved
 end
 
--- The lines under the switches: what it sells, what it counted, what it left out
+-- The plan's lines: what it sells, what it counted, what it left out
+-- (the codes Rules.Eligible gives)
 local LEFT_WORDS = {
-  tab = "on another tab", protected = "protected", gear = "held as possible upgrades", held = "held for a use", kept = "kept",
-  novendor = "with no vendor value", warbound = "warbound", noprice = "with no recent AH price",
+  tab = "on another tab", protected = "protected", held = "held for a use", novendor = "with no vendor value",
 }
-local LEFT_ORDER = { "tab", "protected", "gear", "held", "kept", "novendor", "warbound", "noprice" }
+local LEFT_ORDER = { "tab", "protected", "held", "novendor" }
 
 function BulkSell.Lines(plan)
   local first = plan.stacks == 0 and "Nothing matches this pick."
@@ -80,7 +75,7 @@ function BulkSell.Lines(plan)
       plan.stacks, Plural(plan.stacks, "slot", "slots"), Utilities.Money(plan.copper))
   local notes = {}
   local c = plan.counts
-  if c.auction > 0 then notes[#notes + 1] = string.format("%d the AH values above vendor", c.auction) end
+  if c.auction > 0 then notes[#notes + 1] = string.format("%d worth more at the AH", c.auction) end
   if c.reagent > 0 then notes[#notes + 1] = string.format("%d crafting %s", c.reagent, Plural(c.reagent, "reagent", "reagents")) end
   local mine = 0
   for _, row in ipairs(plan.rows) do
@@ -146,9 +141,9 @@ end
 function BulkSell.Sell()
   if Utilities.Guarded("bulk sell") then return false end
   if InCombatLockdown() or not p.dialog then return false end
-  local plan, saved = BulkSell.CurrentPlan()
+  local plan = BulkSell.CurrentPlan()
   if plan.stacks == 0 or not CobysLootSweeper.Seller.MerchantReady() then return false end
-  local accept = Accept(saved)
+  local accept = Accept()
   if CobysLootSweeper.Config.Get("bulkConfirm") == false then return Start(plan.rows, accept) end
   ShowConfirm(plan, accept)
   return true
@@ -311,7 +306,7 @@ function BulkSell.Refresh()
   if not (p.frame and p.frame:IsShown()) then return end
   local scope = Scope()
   local saved = Bulk().Saved()
-  local accept = Accept(saved)
+  local accept = Accept()
   for _, preset in ipairs(Bulk().PRESETS) do
     local plan = Bulk().Plan(scope, preset.pick, accept)
     p.ctx.presets[preset.key] = { stacks = plan.stacks, copper = plan.copper }
@@ -400,8 +395,8 @@ end
 BulkSell._test = {
   State = function() return p end,
   ShowConfirm = function()
-    local plan, saved = BulkSell.CurrentPlan()
-    ShowConfirm(plan, Accept(saved))
+    local plan = BulkSell.CurrentPlan()
+    ShowConfirm(plan, Accept())
   end,
 }
 

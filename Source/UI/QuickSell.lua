@@ -4,12 +4,12 @@
 -- Junk, Bound Gear and Other sell their part of the Vendor list in one go,
 -- after a confirmation: a bar across the bottom of the window (over these
 -- buttons, never over the list), and while it is up the list shows exactly
--- those items. Cancel, a tab change or closing the window drops it. Tradeable and Warbound open the one-at-a-time panel (Sell,
--- Skip, Stop): a friend, the auction house or another of the player's
--- characters might want them. Can't Sell walks
--- through the run loot no vendor buys, to delete it one click at a time.
--- Every button follows the run picker (All runs or one run). Selling needs
--- the vendor open; deleting doesn't.
+-- those items. Cancel, a tab change or closing the window drops it.
+-- Tradeable and Warbound open the one-at-a-time panel (Sell, Skip, Stop): a
+-- friend, the auction house or another of the player's characters might
+-- want them. Every button follows the run picker (All runs or one run) and
+-- needs the vendor open. Deleting what no vendor buys is the Can't Sell
+-- tab's footer button.
 -------------------------------------------------------------------------------
 local QuickSell = {}
 CobysLootSweeper.QuickSell = QuickSell
@@ -25,7 +25,7 @@ QuickSell.DEFS = {
   { key = "junk", label = "Junk", noun = "junk item", nouns = "junk items",
     tip = "Every gray item from your runs, whatever the auction house says: players rarely buy them. Sold together after you confirm." },
   { key = "bound", label = "Bound Gear", noun = "piece of bound gear", nouns = "pieces of bound gear",
-    tip = "Soulbound weapons and armor from your runs whose look you already have. Items with missing appearances or a useful purpose stay in Protected." },
+    tip = "Soulbound weapons and armor from your runs whose look you already have, or that have no look to collect. Items with missing appearances or a useful purpose stay in Protected." },
   { key = "other", label = "Other", noun = "other bound item", nouns = "other bound items",
     tip = "Bound items that aren't gear, with nothing protecting them. Sold together after you confirm." },
   { key = "tradeable", label = "Tradeable", step = true, title = "Tradeable loot",
@@ -109,7 +109,7 @@ local function Confirm(def, rows, total)
   q.bar.Body:SetText("Buyback keeps only your last 12 sales.")
   -- Shown before the window repaints, so the repaint hides what it covers
   q.bar:Show()
-  q.ctx.SetGroup(def.group or def.key)
+  q.ctx.SetGroup(def.key)
 end
 
 -- While the bar is up, the window keeps the buttons it covers hidden
@@ -124,10 +124,6 @@ QuickSell._test = {
 local function OnClick(def)
   local runId = q.ctx.RunFilter()
   local Pile = CobysLootSweeper.Pile
-  if def.key == "delete" then
-    CobysLootSweeper.StepPanel.Open("delete", Pile.Deletable(runId), "Delete what no vendor buys")
-    return
-  end
   local rows = Pile.Bucket("vendor", function(a, b) return (a.vendorValue or 0) < (b.vendorValue or 0) end, runId, def.key)
   if def.step then
     CobysLootSweeper.StepPanel.Open("sell", rows, def.title, def.note)
@@ -180,14 +176,9 @@ function QuickSell.Refresh(s)
     and not InCombatLockdown()
   for i, def in ipairs(QuickSell.DEFS) do
     local b = q.buttons[i]
-    local count = def.key == "delete" and (s.deletable or 0) or ((s.groups and s.groups[def.key] or {}).count or 0)
+    local count = (s.groups and s.groups[def.key] or {}).count or 0
     b:SetText(count > 0 and string.format("%s (%d)", def.label, count) or def.label)
-    if def.key == "delete" then
-      -- Deleting while a sale runs would change the bags under the seller
-      b:SetEnabled(count > 0 and not InCombatLockdown() and not Seller.IsBusy())
-    else
-      b:SetEnabled(count > 0 and canSell)
-    end
+    b:SetEnabled(count > 0 and canSell)
   end
 end
 

@@ -1,26 +1,27 @@
 -------------------------------------------------------------------------------
--- Pile: the sorted view of the pile the window, the notices and the seller
--- read
+-- Pile: the sorted view of the pile the window, the vendor button, Bulk
+-- sell and the seller read
 --
 -- Rows() returns every pile entry still in the bags, each
---   { guid, entry, bag, slot, facts, quote, bucket, reason, hard, value,
---     vendorValue, ahValue, runName, pref, remembered, group, deletable }
---   group: a Vendor row's quick-sell group (Rules.Group); deletable: a Keep
---   row no vendor buys that the player may delete (Rules.Deletable)
+--   { guid, entry, bag, slot, facts, quote, bucket, reason, hard, safety,
+--     value, vendorValue, ahValue, runName, pref, remembered, group, deletable }
+--   group: a Vendor row's quick-sell group (Rules.Group); deletable: a Can't
+--   Sell row that nothing protects, which the player may delete (Rules.Deletable)
 -- Summary(runId) returns { vendor = { count, value }, post = {...}, keep =
---   {...}, current = {...}, groups = { junk = { count, value }, bound,
---   other, tradeable, warbound }, deletable = count, runs = number of runs
---   with items waiting } for the whole pile, or for one run's loot.
+--   {...}, cantsell = {...}, current = {...}, groups = { junk = { count,
+--   value }, bound, other, tradeable, warbound }, deletable = count, runs =
+--   number of runs with items waiting } for the whole pile, or for one run's loot.
 --   Bucket(bucket, compare, runId, group) the same way (group: one
 --   quick-sell group of the Vendor list).
 -- RunList() returns the runs with loot waiting, the active run first, then
 --   newest first. Loot with no run (Pile.OTHER) is listed last as its own
 --   entry.
 -- The rows are rebuilt lazily on the next read after PileChanged,
--- ViewChanged (Auctionator's prices), ConfigChanged or RunChanged, or an item,
--- collection or equipment-set event; ViewUpdated follows, coalesced 0.25 s.
--- Items whose data is still loading are asked for and re-sorted when it
--- arrives.
+-- ViewChanged (Auctionator's prices), ConfigChanged or RunChanged, or a
+-- collection, equipment-set or profession event; ViewUpdated follows,
+-- coalesced 0.25 s. Items whose data is still loading are asked for and
+-- re-sorted when it arrives (only item data for an item in the pile, or a
+-- recipe spell Facts asked for, counts).
 -------------------------------------------------------------------------------
 local Pile = {}
 CobysLootSweeper.Pile = Pile
@@ -36,6 +37,7 @@ Pile._test = { seams = seams }
 local rows = nil     -- nil: rebuild on next read
 local summaries = {} -- [runId or "all"] = summary
 local runList = nil
+local itemIDs = {}   -- [itemID] = true for the pile entries of the last build
 
 -- The run key of loot claimed with no run (a container opened later)
 Pile.OTHER = 0
@@ -49,14 +51,14 @@ end
 local function RunKey(row) return row.entry.runId or Pile.OTHER end
 local function InRun(row, runId) return runId == nil or RunKey(row) == runId end
 
-local function BuildRow(guid, entry, settings)
+local function BuildRow(guid, entry, settings, lists)
   local bag, slot, info = seams.Locate(guid)
   if not bag or info.itemID ~= entry.itemID then return nil end
   local facts = CobysLootSweeper.Facts.Read(bag, slot, info)
   if not facts then return nil end
   if not facts.loaded then pcall(seams.RequestItem, entry.itemID) end
   local quote = CobysLootSweeper.Prices.Quote(facts.link)
-  local pref, remembered = CobysLootSweeper.Prefs.For(entry)
+  local pref, remembered = CobysLootSweeper.Prefs.For(entry, lists)
   local result = CobysLootSweeper.Rules.Classify(entry, facts, quote, pref, settings, remembered)
   local Rules = CobysLootSweeper.Rules
   return {
@@ -65,17 +67,19 @@ local function BuildRow(guid, entry, settings)
     value = result.value, vendorValue = result.vendorValue, ahValue = result.ahValue,
     runName = CobysLootSweeper.Runs.RunName(entry.runId), pref = pref, remembered = remembered,
     group = result.bucket == Rules.VENDOR and Rules.Group(facts) or nil,
-    deletable = result.bucket == Rules.CANTSELL and Rules.Deletable(entry, facts, pref, settings, remembered) or false,
+    deletable = result.bucket == Rules.CANTSELL and Rules.Deletable(entry, facts, pref, remembered) or false,
   }
 end
 
 local function Build()
   local ledger = CobysLootSweeper.Runs.Ledger()
   local settings = CobysLootSweeper.Rules.Settings()
-  CobysLootSweeper.Facts.BeginRead()
+  local lists = CobysLootSweeper.Prefs.Lists()
   local list = {}
+  itemIDs = {}
   for guid, entry in pairs(ledger.pile) do
-    local row = BuildRow(guid, entry, settings)
+    if entry.itemID then itemIDs[entry.itemID] = true end
+    local row = BuildRow(guid, entry, settings, lists)
     if row then list[#list + 1] = row end
   end
   return list
@@ -128,13 +132,15 @@ function Pile.Summary(runId)
   return summaries[key]
 end
 
--- The rows of one bucket, in the order given (default: value, highest first),
--- from the whole pile or one run
+-- The rows of one bucket, in the order given (default: value, highest first;
+-- false: unsorted, for a caller that sorts them itself), from the whole pile
+-- or one run
 function Pile.Bucket(bucket, compare, runId, group)
   local out = {}
   for _, row in ipairs(Pile.Rows()) do
     if row.bucket == bucket and InRun(row, runId) and (group == nil or row.group == group) then out[#out + 1] = row end
   end
+  if compare == false then return out end
   table.sort(out, compare or function(a, b)
     if (a.value or 0) ~= (b.value or 0) then return (a.value or 0) > (b.value or 0) end
     return (a.facts.name or "") < (b.facts.name or "")
@@ -143,7 +149,7 @@ function Pile.Bucket(bucket, compare, runId, group)
 end
 
 -- RunList(): { id, name, startedAt, endedAt, active, count, vendorCount,
--- vendorValue, postCount, keepCount } per run with loot waiting, the active
+-- vendorValue, postCount, keepCount, cantsellCount } per run with loot waiting, the active
 -- run first, then newest first; loot with no run last
 function Pile.RunList()
   if runList then return runList end
@@ -182,7 +188,7 @@ function Pile.RunList()
   return list
 end
 
--- Keep rows no vendor buys that the player may delete, by name
+-- Can't Sell rows the player may delete, by name
 function Pile.Deletable(runId)
   local out = {}
   for _, row in ipairs(Pile.Rows()) do
@@ -214,14 +220,25 @@ CobysLootSweeper.EventBus:Register(listener, { Events.PileChanged, Events.ViewCh
 local refreshEvents = {
   "GET_ITEM_INFO_RECEIVED", "TRANSMOG_COLLECTION_UPDATED", "NEW_MOUNT_ADDED",
   "NEW_PET_ADDED", "NEW_TOY_ADDED", "EQUIPMENT_SETS_CHANGED",
-  -- What is worn sets the gear rules' bar (review 2026-10-01, UI-01)
-  "PLAYER_EQUIPMENT_CHANGED", "SPELL_DATA_LOAD_RESULT", "SKILL_LINES_CHANGED",
+  "SPELL_DATA_LOAD_RESULT", "SKILL_LINES_CHANGED",
   "NEW_RECIPE_LEARNED", "SPELLS_CHANGED", "TRANSMOG_SETS_UPDATE",
 }
+
+-- Item data streams in for every item a vendor or the auction house shows:
+-- only an item in the pile, or a recipe spell Facts asked for, changes a row
+-- (Task #537)
+local function Matters(event, id)
+  if event == "GET_ITEM_INFO_RECEIVED" then return itemIDs[id] == true end
+  if event == "SPELL_DATA_LOAD_RESULT" then return CobysLootSweeper.Facts.TakeRequestedSpell(id) end
+  return true
+end
+Pile._test.Matters = Matters
+
 local frame = CreateFrame("Frame")
 for _, event in ipairs(refreshEvents) do pcall(frame.RegisterEvent, frame, event) end
-frame:SetScript("OnEvent", function()
+frame:SetScript("OnEvent", function(_, event, id)
   if rows == nil then return end   -- nothing built yet, nothing stale
+  if not Matters(event, id) then return end
   Invalidate()
   notify:Call()
 end)

@@ -34,10 +34,9 @@
 --     crafting) the allowance is zero: nothing arriving joins the pile.
 --   * Units leaving a pure claimed stack without leaving the character go to
 --     a per-item pool; a new stack or a claimed stack's growth covered by the
---     pool keeps its claim (a split or a merge of run loot), and a Keep choice
---     on the units goes with them. Units that left the character are taken
---     out of the pool first, so an unexplained drop never keeps a selling
---     allowance alive. The pool moves nothing while a fence is up (a bank or
+--     pool keeps its claim (a split or a merge of run loot). Units that left
+--     the character are taken out of the pool first, so an unexplained drop
+--     never keeps a selling allowance alive. The pool moves nothing while a fence is up (a bank or
 --     mail swap can keep the total the same).
 --   * A new stack counted as loot by the total alone, or funded by the pool,
 --     is held as mixed when the player carries another stack of that item that
@@ -51,7 +50,8 @@
 --     all, twice on 2026-09-30): hidden, and back in the pile as it was if
 --     the same GUID turns up again, so a zone never loses a run's loot. Only
 --     a departure whose units another stack took this read (a split or a
---     merge) is released. Away entries are dropped after Ledger.AWAY_DAYS.
+--     merge) is released. Away entries are dropped after Ledger.AWAY_DAYS,
+--     released as "expired".
 --   * ClaimConversion(state, read, before, conv): a token of a run that the
 --     player used from Loot Sweeper (conv: its GUID, item, run, loot time):
 --     once the token has left the bags, the one new bag item whose owned
@@ -128,11 +128,9 @@ end
 -------------------------------------------------------------------------------
 -- Pool helpers (units per item ID that may carry a claim to another stack)
 -------------------------------------------------------------------------------
--- keep: the units came from a stack the player chose to keep; whatever
--- takes them keeps that choice (a split or merge never undoes a Keep)
 -- shrink: the units came from a stack that is still there (a split), not
 -- one that left; MarkAway spends takes on those first
-local function PoolAdd(pool, itemID, units, runId, keep, shrink)
+local function PoolAdd(pool, itemID, units, runId, shrink)
   if units <= 0 then return end
   local p = pool[itemID]
   if not p then
@@ -141,11 +139,10 @@ local function PoolAdd(pool, itemID, units, runId, keep, shrink)
   end
   p.units = p.units + units
   p.runId = p.runId or runId
-  p.keep = p.keep or keep or nil
   if shrink then p.shrink = p.shrink + units end
 end
 
--- Units for another stack: take, runId, keep. Never while a fence is up: a
+-- Units for another stack: take, runId. Never while a fence is up: a
 -- bank, mail or trade window can swap a run stack for one of the player's
 -- own with the same total, so quantity proves nothing there
 local function PoolTake(pool, itemID, wanted, ctx)
@@ -154,7 +151,7 @@ local function PoolTake(pool, itemID, wanted, ctx)
   local take = math.min(p.units, wanted)
   p.units = p.units - take
   p.taken = (p.taken or 0) + take   -- what another stack took (MarkAway)
-  return take, p.runId, take > 0 and p.keep or nil
+  return take, p.runId
 end
 
 -- Allowance: how many units of an item may count as new loot this read
@@ -239,7 +236,7 @@ local function CollectDepartures(state, read, pool, changes, ctx, departed)
     if not now then
       NoteContainerDrop(state, guid, known)
       local entry = state.pile[guid]
-      if IsPure(entry) then PoolAdd(pool, entry.itemID, entry.count, entry.runId, entry.pref == "keep") end
+      if IsPure(entry) then PoolAdd(pool, entry.itemID, entry.count, entry.runId) end
       if entry then
         state.pile[guid] = nil
         if ctx.fenced or known.place == "equip" then
@@ -255,7 +252,7 @@ local function CollectDepartures(state, read, pool, changes, ctx, departed)
       local entry = state.pile[guid]
       local left = known.count - now.count
       if IsPure(entry) then
-        PoolAdd(pool, entry.itemID, math.min(left, entry.count), entry.runId, entry.pref == "keep", true)
+        PoolAdd(pool, entry.itemID, math.min(left, entry.count), entry.runId, true)
         entry.count = math.min(entry.count, now.count)
       elseif entry then
         entry.added = math.min(entry.added, now.count)
@@ -294,13 +291,12 @@ end
 local function OnNewStack(state, guid, item, pool, allow, changes, ctx, oldStacks)
   if item.place == "equip" then return end
   local units = item.count
-  local fromPool, poolRun, poolKeep = PoolTake(pool, item.itemID, units, ctx)
+  local fromPool, poolRun = PoolTake(pool, item.itemID, units, ctx)
   local rest = units - fromPool
   if ctx.resync then
     -- Only quantity links this stack to an old claim: keep it, never sell
     if fromPool > 0 then
       local entry = NewEntry(state, guid, item, ctx, poolRun)
-      entry.pref = poolKeep and "keep" or nil
       entry.added = fromPool
       entry.hold = Ledger.HOLD_INTERRUPTED
       Note(changes.held, guid, item.itemID, fromPool, Ledger.HOLD_INTERRUPTED)
@@ -317,7 +313,6 @@ local function OnNewStack(state, guid, item, pool, allow, changes, ctx, oldStack
     fromPool = fromPool + fromLoot   -- counted as run units, but the stack is not pure
     if fromPool > 0 then
       local entry = NewEntry(state, guid, item, ctx, poolRun)
-      entry.pref = poolKeep and "keep" or nil
       entry.added = fromPool
       entry.hold = Ledger.HOLD_MIXED
       Note(changes.held, guid, item.itemID, fromPool, Ledger.HOLD_MIXED)
@@ -329,7 +324,6 @@ local function OnNewStack(state, guid, item, pool, allow, changes, ctx, oldStack
   local runUnits = fromPool + fromLoot
   if runUnits == 0 then return end
   local entry = NewEntry(state, guid, item, ctx, fromLoot > 0 and ctx.runId or poolRun)
-  entry.pref = poolKeep and "keep" or nil
   -- New loot counted by the total alone, or units a run stack gave up, can't
   -- be told from a split of the player's own stack of the same item: shown,
   -- never sold (review 2026-10-01, TRACK-01: split your own stack and
@@ -350,8 +344,7 @@ end
 local function OnGrowth(state, guid, item, grew, pool, allow, changes, ctx)
   local entry = state.pile[guid]
   if IsPure(entry) then
-    local fromPool, _, poolKeep = PoolTake(pool, item.itemID, grew, ctx)
-    if poolKeep then entry.pref = "keep" end
+    local fromPool = PoolTake(pool, item.itemID, grew, ctx)
     local fromLoot = 0
     if not ctx.containerOpen then
       fromLoot = AllowanceTake(allow, item.itemID, grew - fromPool)
@@ -519,11 +512,18 @@ local function PruneIgnored(state, read)
   end
 end
 
-local function PruneAway(state, ctx)
+-- An away entry that never came back is dropped, released as "expired" so
+-- History closes it as left (a destroyed box or a used-up stack would
+-- otherwise wait for good). Never "gone": Buyback matches only those, and
+-- an old departure is no sale at this vendor
+local function PruneAway(state, changes, ctx)
   if type(ctx.now) ~= "number" then return end
   local limit = ctx.now - Ledger.AWAY_DAYS * 86400
   for guid, entry in pairs(state.away) do
-    if type(entry.awayAt) ~= "number" or entry.awayAt < limit then state.away[guid] = nil end
+    if type(entry.awayAt) ~= "number" or entry.awayAt < limit then
+      state.away[guid] = nil
+      Note(changes.released, guid, entry.itemID, (entry.count or 0) + (entry.added or 0), "expired")
+    end
   end
 end
 
@@ -622,7 +622,7 @@ function Ledger.Reconcile(state, read, ctx)
   if ctx.resync then ResyncChecks(state, read, changes) end
   CollectArrivals(state, read, pool, allow, changes, ctx)
   MarkAway(state, departed, pool, changes, ctx)
-  PruneAway(state, ctx)
+  PruneAway(state, changes, ctx)
   PruneGone(state, ctx)
   PruneIgnored(state, read)
   RefreshLinks(state, read)

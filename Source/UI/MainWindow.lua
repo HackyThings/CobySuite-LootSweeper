@@ -22,8 +22,8 @@
 -- list, the run picker: All runs, or one run's loot (the active run first,
 -- then newest, with when it ran), and the tiles, the list, selling and Forget
 -- then work on that run alone. On the Vendor tab a row of quick buttons
--- (QuickSell: Junk, Bound Gear, Other, Tradeable, Warbound, Can't Sell) sits
--- over the footer. Built at ADDON_LOADED (never in combat).
+-- (QuickSell: Junk, Bound Gear, Other, Tradeable, Warbound) sits over the
+-- footer. Built at ADDON_LOADED (never in combat).
 -------------------------------------------------------------------------------
 local UIModule = {}
 CobysLootSweeper.UI = UIModule
@@ -122,7 +122,6 @@ local function WhyColor(data)
   local C = U.Colors
   if data.bucket == "vendor" then return C.SAGE_GREEN end
   if data.bucket == "post" then return C.STATUS_GOLD end
-  if data.pref == "keep" then return C.LIGHT_GRAY end
   if data.hard then return C.CAUTION_ORANGE end
   return C.SAND_TAN
 end
@@ -150,9 +149,7 @@ local function PaintRow(row, data)
     row.cells[5]:SetText(facts.accountBound and "warbound" or (facts.bound and "bound" or "-"))
     row.cells[5]:SetTextColor(gray[1], gray[2], gray[3])
   end
-  local why = data.reason or ""
-  if data.pref then why = why .. (data.remembered and " (remembered)" or "") end
-  row.cells[6]:SetText(why)
+  row.cells[6]:SetText(data.reason or "")
   local c = WhyColor(data)
   row.cells[6]:SetTextColor(c[1], c[2], c[3])
   U.AddAlternatingRowBg(row, data.index or 0)
@@ -170,13 +167,13 @@ local function InitRow(row, data)
       if not self.data or not GameTooltip:IsOwned(self) then return end
       local why = self.data.reason
       if why and why ~= "" then
-        if self.data.pref then why = why .. (self.data.remembered and " (remembered)" or "") end
         local c = WhyColor(self.data)
         GameTooltip_AddBlankLineToTooltip(GameTooltip)
         GameTooltip:AddLine("Why: " .. why, c[1], c[2], c[3], true)
       end
       if self.data.safety and self.data.safety ~= self.data.reason then
-        GameTooltip:AddLine(self.data.safety, 1, 0.7, 0.3, true)
+        local caution = U.Colors.CAUTION_ORANGE
+        GameTooltip:AddLine(self.data.safety, caution[1], caution[2], caution[3], true)
       end
       GameTooltip_AddInstructionLine(GameTooltip, "Right-click for choices. Shift-click to link in chat.")
       GameTooltip:Show()
@@ -281,7 +278,7 @@ local function RunTooltip(r)
   end
   local parts = {}
   if r.vendorCount > 0 then parts[#parts + 1] = string.format("%d to sell (%s)", r.vendorCount, Utilities.Money(r.vendorValue)) end
-  if r.postCount > 0 then parts[#parts + 1] = string.format("%d sellables", r.postCount) end
+  if r.postCount > 0 then parts[#parts + 1] = string.format("%d %s", r.postCount, U.Plural(r.postCount, "sellable", "sellables")) end
   if (r.cantsellCount or 0) > 0 then parts[#parts + 1] = string.format("%d cannot be sold", r.cantsellCount) end
   if r.keepCount > 0 then parts[#parts + 1] = string.format("%d protected", r.keepCount) end
   return (times and (times .. ". ") or "") .. table.concat(parts, ", ") .. "."
@@ -453,7 +450,7 @@ local function FooterNote()
   if state.message and state.phase ~= "selling" then return state.message end
   local others = Seller().OtherSellers()
   if #others > 0 and Seller().MerchantReady() then
-    return "Other sellers: " .. table.concat(others, ", ") .. ". Loot Sweeper protects only its own sales."
+    return "Other sellers: " .. table.concat(others, ", ") .. ". Loot Sweeper can only vouch for its own sales."
   end
   if #CobysLootSweeper.Prices.Sources() == 0 then
     return "No price addon found. Sellables still lists trade goods and BoE items."
@@ -477,29 +474,29 @@ local function CantSellAction(selling)
   return nil
 end
 
-local function RefreshFooter(rows)
+-- count: how many rows the tab lists
+local function RefreshFooter(count)
   local note = FooterNote()
   local hint = ""
   local selling = Seller().State().phase == "selling"
   footer.action:Hide()
-  footer.action.mode = nil
   if currentTab == "vendor" then
     local text, enabled = VendorAction()
     footer.action:SetText(text)
     footer.action:SetEnabled(enabled)
     footer.action:Show()
     -- The hint names only what can be pressed where the player stands
-    if #rows > 0 and not selling then
+    if count > 0 and not selling then
       hint = Seller().MerchantReady() and "Tradeable and Warbound go one at a time; Bulk Sell... picks a group."
         or "At a vendor, these buttons sell by group."
     end
-  elseif currentTab == "post" and #rows > 0 and Seller().MerchantReady() then
+  elseif currentTab == "post" and count > 0 and Seller().MerchantReady() then
     -- At a vendor the player may sell them there instead (Task #121)
     footer.action:SetText("Vendor These Items...")
     footer.action:SetEnabled(not selling and not InCombatLockdown())
     footer.action:Show()
     hint = "AH values are estimates, not promised sale prices."
-  elseif currentTab == "post" and #rows > 0 then
+  elseif currentTab == "post" and count > 0 then
     local hasAuctionator = CobysLootSweeper.Prices.Installed("Auctionator")
     local atAuction = CobysLootSweeper.Fences.IsAuctionOpen()
     footer.action:SetText("Check Prices with Auctionator")
@@ -510,7 +507,6 @@ local function RefreshFooter(rows)
   elseif currentTab == "cantsell" then
     local mode, text, enabled, tip = CantSellAction(selling)
     if mode then
-      footer.action.mode = mode
       footer.action:SetText(text)
       footer.action:SetEnabled(enabled)
       footer.action:Show()
@@ -532,15 +528,24 @@ end
 -------------------------------------------------------------------------------
 -- Refresh
 -------------------------------------------------------------------------------
--- The tab's rows, one per stack or item (DisplayRows groups the copies for the list)
-local function CurrentRows()
+-- The tab's rows, one per stack or item (DisplayRows groups the copies for
+-- the list); unsorted: in no particular order, for DisplayRows to sort once
+local function CurrentRows(unsorted)
   if planRows and (currentTab == "vendor" or currentTab == "post") then
     local out = {}
     for i, row in ipairs(planRows) do out[i] = row end
-    table.sort(out, Compare)
+    if not unsorted then table.sort(out, Compare) end
     return out
   end
-  return Pile().Bucket(currentTab, Compare, runFilter, currentTab == "vendor" and groupFilter or nil)
+  return Pile().Bucket(currentTab, not unsorted and Compare or false, runFilter, currentTab == "vendor" and groupFilter or nil)
+end
+
+-- How many rows the tab lists, from the cached summary (the footer ticker)
+local function RowCount()
+  if planRows and (currentTab == "vendor" or currentTab == "post") then return #planRows end
+  local s = Pile().Summary(runFilter)
+  if currentTab == "vendor" and groupFilter then return (s.groups[groupFilter] or {}).count or 0 end
+  return (s[currentTab] or {}).count or 0
 end
 
 -- The rows shown: identical copies (same item, answer and choice) as one
@@ -589,12 +594,12 @@ function UIModule.Refresh()
   scrollBox:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -PAD - SCROLLBAR_WIDTH - 4, vendorTab and VENDOR_LIST_BOTTOM or LIST_BOTTOM)
   footer.note:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", PAD + 2, vendorTab and 72 or 42)
   footer.note:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -PAD - 4, vendorTab and 72 or 42)
-  local rows = CurrentRows()
+  local rows = CurrentRows(true)
   local provider = CreateDataProvider(DisplayRows(rows))
   scrollBox:SetDataProvider(provider, ScrollBoxConstants.RetainScrollPosition)
   RefreshOverview()
   local nothing = RefreshEmpty(rows)
-  RefreshFooter(rows)
+  RefreshFooter(#rows)
   CobysLootSweeper.QuickSell.SetShown(vendorTab and not nothing and not CobysLootSweeper.QuickSell.IsConfirming())
   if vendorTab then CobysLootSweeper.QuickSell.Refresh(Pile().Summary(runFilter)) end
   if nothing then
@@ -670,15 +675,18 @@ end
 -- Forget the whole pile, or with a run picked only that run's loot
 local forgetPopup
 local forgetRun = nil
+-- Built with the window, at load: never a frame made in combat
+local function BuildForget()
+  forgetPopup = UI.CreateDialogPopup({
+    name = "CobysLootSweeperForgetPopup", title = "Forget remaining loot?", width = 400, height = 170,
+    icon = CobysLootSweeper.ICON,
+    confirmText = "Forget", cancelText = "Cancel", hidden = true,
+    onConfirm = function() CobysLootSweeper.Runs.Forget(forgetRun) end,
+  })
+end
+
 local function ConfirmForget()
-  if not forgetPopup then
-    forgetPopup = UI.CreateDialogPopup({
-      name = "CobysLootSweeperForgetPopup", title = "Forget remaining loot?", width = 400, height = 170,
-      icon = CobysLootSweeper.ICON,
-      confirmText = "Forget", cancelText = "Cancel", hidden = true,
-      onConfirm = function() CobysLootSweeper.Runs.Forget(forgetRun) end,
-    })
-  end
+  if not forgetPopup then BuildForget() end
   local r = SelectedRun()
   forgetRun = r and r.id or nil
   if r then
@@ -933,6 +941,8 @@ function UIModule.IsShown() return window ~= nil and window:IsShown() end
 
 -- For Source/Tests/Verify's scenes: the window, its row menu, and its rows
 UIModule._test = {
+  DisplayRows = function(rows) return DisplayRows(rows) end,
+  SetPref = function(data, value) return SetPref(data, value) end,
   Window = function() return window end,
   Tab = function() return currentTab end,
   SetTabQuiet = function(tab) currentTab = tab end,
@@ -958,7 +968,7 @@ local function BuildTicker()
   UIModule.tickerFrame = ticker   -- the development probes time its OnUpdate (a field costs nothing per call)
   ticker:SetScript("OnUpdate", (U.Throttle(0.5, function()
     if currentTab == "vendor" and Seller().MerchantReady() and Seller().State().phase ~= "selling" then
-      RefreshFooter(CurrentRows())
+      RefreshFooter(RowCount())
     end
   end)))
 end
@@ -967,6 +977,7 @@ end
 -- Init), during loading, so never in combat
 EventUtil.ContinueOnAddOnLoaded("CobysLootSweeper", function()
   Build()
+  BuildForget()
   BuildTicker()
 end)
 

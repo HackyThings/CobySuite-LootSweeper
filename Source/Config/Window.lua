@@ -2,16 +2,13 @@
 -- CobysLootSweeper Settings Window
 --
 -- The suite's standard settings window (CobySuite.UI.CreateSettingsWindow),
--- the suite's standard size (680 x 480), built from the suite's styled rows: categories
--- Protection (then the suite's version check, its Updates section), At the
--- vendor, Auction house, Runs and Your lists
--- a Guide button beside Defaults, staged edits that Apply
--- writes through Config.Set, Undo Edits, and Defaults. Built at load, so opening
+-- the suite's standard size (680 x 480), built from the suite's styled rows:
+-- categories Protection (then the suite's version check, its Updates
+-- section), At the vendor, Auction house, Runs and Your lists; a Guide button
+-- beside Defaults; staged edits that Apply writes through Config.Set, Undo
+-- Edits, and Defaults. Built at load, so opening
 -- it never creates frames in combat; the controls are painted from config on
--- every show, and a ConfigChanged event repaints an open window. Examples
--- read the staged values (window:Get) and never stage anything. The addon
--- is also listed under Options > AddOns with a button that opens this
--- window (CobySuite.UI.RegisterSettingsCategory).
+-- every show, and a ConfigChanged event repaints an open window.
 -------------------------------------------------------------------------------
 
 local Config = CobysLootSweeper.Config
@@ -22,7 +19,7 @@ local UI = CobySuite_CobysLootSweeper.UI
 local ICONS = {
   shield = "Interface\\Icons\\INV_Shield_06", helm = "Interface\\Icons\\INV_Helmet_03",
   coin = "Interface\\Icons\\INV_Misc_Coin_02", bag = "Interface\\Icons\\INV_Misc_Bag_10",
-  gold = "Interface\\Icons\\INV_Misc_Coin_17", watch = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+  gold = "Interface\\Icons\\INV_Misc_Coin_17",
   scales = "Interface\\Icons\\INV_Misc_Note_01", map = "Interface\\Icons\\INV_Misc_Map_01",
 }
 
@@ -30,50 +27,8 @@ local function HasAuctionator() return CobysLootSweeper.Prices.Installed("Auctio
 local function HasTSM() return CobysLootSweeper.Prices.Installed("TSM") end
 
 -------------------------------------------------------------------------------
--- Examples (staged values, nothing staged)
--------------------------------------------------------------------------------
--- The gear example: the worn slot with the lowest item level, and the
--- level gear must reach to stay protected there
-function Config.GearExample(window)
-  if window:Get(Opt.KEEP_UPGRADES) == false then
-    return "Gear is sorted like any other item while this is off."
-  end
-  local level, equipLoc, why = CobysLootSweeper.Facts.LowestWorn()
-  if not level then
-    if why == "empty" then return "Nothing is worn in some slots, so gear for them stays protected." end
-    return "Your gear's item level can't be read right now; gear stays protected until it can."
-  end
-  local margin = tonumber(window:Get(Opt.GEAR_MARGIN)) or 0
-  local slot = (equipLoc and _G[equipLoc]) or "lowest slot"
-  return string.format("For your %s (item level %d), gear that can reach %d or higher stays protected. Other protections still apply.",
-    slot:lower(), level, level - margin)
-end
-
--- The Post example: what an item a vendor buys for 20g must fetch
-function Config.PostExample(window)
-  local gold = tonumber(window:Get(Opt.POST_MIN_GOLD)) or 0
-  local settings = CobysLootSweeper.Rules.Settings()
-  settings.postMinCopper = gold * 10000
-  local need = CobysLootSweeper.Rules.PostEstimate(20 * 10000, settings)
-  return string.format("An item a vendor buys for 20g goes to Post at an auction estimate of about %s.",
-    CobysLootSweeper.Utilities.GoldShort(need))
-end
-
--- The Bind-on-Equip example: a 90g item, and where it stops being vendored
-function Config.BoEExample(window)
-  local settings = CobysLootSweeper.Rules.Settings()
-  settings.boeVendorPercent = tonumber(window:Get(Opt.BOE_VENDOR_PERCENT)) or 10
-  local floor = (tonumber(window:Get(Opt.BOE_MIN_GOLD)) or 5) * 10000
-  local line = math.max(CobysLootSweeper.Rules.BoEVendorLine(90 * 10000, settings), 90 * 10000 + floor)
-  return string.format("A Bind-on-Equip item a vendor buys for 90g is sold to a vendor up to an auction value of %s after the cut, and goes to Post above it.",
-    CobysLootSweeper.Utilities.GoldShort(line))
-end
-
--------------------------------------------------------------------------------
 -- Categories
 -------------------------------------------------------------------------------
-local function GearOn(get) return get(Opt.KEEP_UPGRADES) ~= false end
-
 local function BuildProtection(panel)
   panel:Section("What stays safe", { icon = ICONS.shield })
   panel:Bullets{ items = {
@@ -81,8 +36,8 @@ local function BuildProtection(panel)
       "Only proven run loot is sold. A mixed stack is never sold, even partly.",
       "Quest items, unopened loot and your saved equipment sets stay protected.",
     } },
-    { title = "Keep useful unlocks", icon = ICONS.helm, lines = {
-      "Missing collections, learnable recipes, anima and known collectible materials",
+    { title = "Useful unlocks stay Protected", icon = ICONS.helm, lines = {
+      "Mounts, pets, toys and looks you haven't collected, recipes you can still learn, housing decor and anima stay protected.",
       "Not Protected releases the displayed copies. Use Protection Rules undoes it.",
       "Trade goods and unbound BoE items go to Sellables, even without an AH price.",
     } },
@@ -131,18 +86,7 @@ local function BuildAuction(panel)
     visibleWhen = function() return not HasAuctionator() and not HasTSM() end,
     text = "Without a price addon, Sellables still lists trade goods and BoE items; their AH prices are blank.",
   }
-  panel:Section("Fresh prices", { icon = ICONS.watch })
-  panel:Dropdown{
-    key = Opt.MAX_PRICE_AGE_DAYS, label = "Trust an Auctionator price for",
-    labels = { "Today only", "1 day", "3 days", "1 week", "2 weeks", "3 weeks" },
-    values = { 0, 1, 3, 7, 14, 21 },
-    extraLabel = function(value) return "Custom: " .. tostring(value) .. " days" end,
-    enabledWhen = function() return HasAuctionator() end,
-    description = function()
-      if not HasAuctionator() then return "Needs Auctionator." end
-      return "Older quotes remain estimates; scan again before choosing between the AH and a vendor."
-    end,
-  }
+  panel:Section("At the auction house", { icon = ICONS.bag })
   panel:Checkbox{
     key = Opt.SHOW_AT_AUCTION_HOUSE, label = "Open beside the auction house when Sellables has items",
     description = "The window opens on Sellables.",
@@ -179,7 +123,7 @@ local window = UI.CreateSettingsWindow({
   footerButtons = {
     {
       text = "Guide", width = 80,
-      tooltip = "Open the feature guide: how runs, selling and posting work.",
+      tooltip = "Open the feature guide: how runs, selling and Sellables work.",
       onClick = function() if CobysLootSweeper.Guide then CobysLootSweeper.Guide.Toggle() end end,
     },
   },
@@ -212,20 +156,3 @@ function Config.OpenSettings(categoryKey)
   window:Open()
   if type(categoryKey) == "string" then window:SelectCategory(categoryKey) end
 end
-
--------------------------------------------------------------------------------
--- Options > AddOns entry (registered once this addon has finished loading)
--------------------------------------------------------------------------------
-EventUtil.ContinueOnAddOnLoaded("CobysLootSweeper", function()
-  UI.RegisterSettingsCategory({
-    name        = "Coby's Loot Sweeper",
-    brandColor  = CobysLootSweeper.BRAND_COLOR,
-    version     = CobysLootSweeper.VERSION,
-    description = {
-      "Sell the loot from your old-raid and dungeon runs, and see what is worth auctioning. Everything you already had stays safe.",
-      "The settings live in the addon's own settings window.",
-    },
-    slash       = "/ls settings",
-    onOpen      = Config.OpenSettings,
-  })
-end)

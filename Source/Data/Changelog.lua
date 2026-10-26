@@ -13,6 +13,23 @@
 -------------------------------------------------------------------------------
 CobysLootSweeper.Data.Changelog = {
   {
+    version = "1.0.2",
+    title = "Clearer history and fixes",
+    date = "2026-10-25",
+    changed = {
+      "Your addons: {/ls addons} now lists Coby's Coinrot, A to Z, with new pictures",
+      "Auction prices: the price-age setting is gone (it changed nothing)",
+      "Settings: open them with {/ls settings} (no Options > AddOns page)",
+      "Smaller wording improvements, and sort arrows on columns",
+    },
+    fixed = {
+      "History: loot that left and never came back shows as Left",
+      "Sold elsewhere: older buyback sales no longer taken for new ones",
+      "Track this run: no longer promises gear near yours is protected",
+      "Performance: the list rebuilds only for your run's loot",
+    },
+  },
+  {
     version = "1.0.1",
     title = "Patch 12.1.5 and a fix",
     date = "2026-10-13",

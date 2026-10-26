@@ -19,9 +19,9 @@ Sell the loot from your old-raid and dungeon runs, and see what is worth auction
 - **Four lists, each with a reason:** **Vendor** (gear and junk, safe to sell), **Sellables** (trade goods and Bind-on-Equip items, with auction estimates), **Protected** (kept back because it unlocks something, and what) and **Can't Sell** (loot no vendor buys). Every row shows its **Qty**, what a vendor pays, the auction estimate and a **Why**.
 - **Bulk sell:** preview a group before anything sells: All junk, Greens, Consumables, Materials, Sellables or Everything, or your own mix by quality and kind. It sells only from the tab you opened it on: **Bulk Sell...** on Vendor, **Vendor These Items...** on Sellables.
 - **One at a time:** the Tradeable and Warbound buttons on Vendor review their items singly, with both prices and the difference shown.
-- **Protected means it can unlock something:** mounts, pets, toys and appearances you don't have, recipes you can still learn for a profession you have, anima, and the materials and items that trade for mounts. Housing decor is always kept, whether or not you own some, since decor can be placed more than once. Old raid gear is just Vendor.
+- **Protected means it can unlock something:** mounts, pets, toys and appearances you don't have, recipes you can still learn for a profession you have, tokens for appearances you haven't collected, anima, and the materials and items that trade for mounts. Housing decor is always kept, whether or not you own some, since decor can be placed more than once. Old raid gear is just Vendor.
 - **Your choices:** right-click a Protected row and pick **Not Protected** to move it to the normal list (**Use Protection Rules** puts it back), or **Hide From List** on any row to move it to the Ignored tab, where **Un-ignore** lists it again.
-- **Your lists:** what you keep, remembered Sells and blocked places, per character or shared.
+- **Your lists:** what you keep and the places never tracked, per character or shared. Sells an earlier version remembered are listed there too; they no longer change how items are sorted.
 - **History:** what every run looted and what became of it, with the gold it made.
 - **Price addons:** Auctionator or TSM for auction estimates; both optional.
 
@@ -38,13 +38,13 @@ Sell the loot from your old-raid and dungeon runs, and see what is worth auction
 /ls start             Start tracking a run here (old dungeons and raids start by themselves)
 /ls stop              Stop tracking the current run
 /ls forget            Forget the remaining loot (the items stay in your bags)
-/ls kept              Open Your lists: kept items, remembered Sells and blocked places
+/ls kept              Open Your lists: kept items, blocked places and the Sells an earlier version remembered
 /ls block             Never track where you stand (undo it in /ls kept)
 /ls version           Print the addon version
 /ls help              Show this help
 ```
 
-`/sweep`, `/lootsweeper` and `/lootsweep` work the same. Loot Sweeper's entry in the minimap's addon list: left-click opens the window, right-click the settings.
+`/sweep`, `/lootsweeper`, `/lootsweep`, `/cobyslootsweeper` and `/cobyslootsweep` work the same. Loot Sweeper's entry in the minimap's addon list: left-click opens the window, right-click the settings.
 
 ## Settings
 
@@ -52,7 +52,7 @@ Sell the loot from your old-raid and dungeon runs, and see what is worth auction
 
 - **Protection:** what stays safe, and the switch for the newer-version notice.
 - **At the vendor:** the vendor button, pausing every 12 sales, the trade prompt, asking before a bulk sale.
-- **Auction house:** your price addons, how old a price may be, and whether the window opens beside the auction house.
+- **Auction house:** your price addons, and whether the window opens beside the auction house.
 - **Runs:** the chat line when a run starts and ends, and whether this season's content also asks with a notice on screen.
 - **Your lists:** remove entries, copy another character's lists, or share one set.
 

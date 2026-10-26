@@ -62,6 +62,7 @@ Guide.SECTIONS = {
       summary = "What Loot Sweeper won't sell by itself",
       body = { T.Bullets({
         "Looks you haven't collected, mounts, pets and toys you lack, quest items and boxes to open stay here.",
+        "So do recipes you can still learn, housing decor and tokens for appearances you haven't collected.",
         "Anima and known materials for collectible rewards stay here too; ordinary old gear goes to Vendor.",
         "So does anything it can't prove came from the run, such as loot added to a stack you already had.",
         "Each row's Why says what protects it.",

@@ -194,15 +194,22 @@ end
 -------------------------------------------------------------------------------
 -- Event handlers (Runs owns the event frame and forwards them)
 -------------------------------------------------------------------------------
-function Fences.OnInteraction(interactionType, isOpen, why)
-  SetOpen("interaction:" .. tostring(interactionType), isOpen, why)
-  if interactionType == INTERACTION.Merchant and merchantOpen ~= isOpen then
+-- The vendor and auction house flags the window and the seller read: kind
+-- "merchant" or "auction" (anything else is no such window); fired on a change
+local function SetKind(kind, isOpen)
+  if kind == "merchant" and merchantOpen ~= isOpen then
     merchantOpen = isOpen
     Fire("merchant", isOpen)
-  elseif interactionType == INTERACTION.Auctioneer and auctionOpen ~= isOpen then
+  elseif kind == "auction" and auctionOpen ~= isOpen then
     auctionOpen = isOpen
     Fire("auction", isOpen)
   end
+end
+
+function Fences.OnInteraction(interactionType, isOpen, why)
+  SetOpen("interaction:" .. tostring(interactionType), isOpen, why)
+  SetKind(interactionType == INTERACTION.Merchant and "merchant"
+    or interactionType == INTERACTION.Auctioneer and "auction" or nil, isOpen)
 end
 
 local WINDOW_EVENTS = {
@@ -226,13 +233,7 @@ function Fences.OnWindowEvent(event, why)
   if not spec then return end
   local key, isOpen = spec[1], spec[2]
   SetOpen(key, isOpen, why)
-  if key == "merchant" and merchantOpen ~= isOpen then
-    merchantOpen = isOpen
-    Fire("merchant", isOpen)
-  elseif key == "auction" and auctionOpen ~= isOpen then
-    auctionOpen = isOpen
-    Fire("auction", isOpen)
-  end
+  SetKind(key, isOpen)
 end
 
 -- The event that closes each named window

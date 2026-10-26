@@ -4,10 +4,9 @@
 -- Quote(link) returns
 --   { best = the highest per-unit price any source gives (copper) or nil,
 --     auctionator = { price, age (days, nil past 21), exact } or nil,
---     tsm = per-unit market value or nil,
---     fresh = true when Auctionator has an exact price seen within
---             Config maxPriceAgeDays (the only price that may send a
---             tradeable item to Vendor, design section 7) }
+--     tsm = per-unit market value or nil }
+-- Prices are estimates only: they fill the AH column and never move an item
+-- between the lists (Rules).
 -- Sources are optional and read through their public APIs only; any error
 -- counts as "no price". Oribos Exchange is not read (its API was not
 -- checked). Results are cached until Auctionator reports new data
@@ -67,8 +66,7 @@ local function FromTSM(link)
   return best
 end
 
--- The prices are cached; fresh is worked out on every call, so a changed
--- day limit applies at once
+-- Cached per link until Auctionator reports new data
 function Prices.Quote(link)
   if type(link) ~= "string" then return { } end
   local quote = cache[link]
@@ -79,9 +77,6 @@ function Prices.Quote(link)
     if quote.tsm and (not quote.best or quote.tsm > quote.best) then quote.best = quote.tsm end
     cache[link] = quote
   end
-  local a = quote.auctionator
-  local maxAge = CobysLootSweeper.Config.Get("maxPriceAgeDays") or 3
-  quote.fresh = a ~= nil and a.exact and a.age ~= nil and a.age <= maxAge
   return quote
 end
 

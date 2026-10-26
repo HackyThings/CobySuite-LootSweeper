@@ -182,7 +182,7 @@ local function OnEvent(event, ...)
   elseif TRACKED[event] then
     local fields, secret = Signals.Summarize(event, ...)
     Signals.Record(s, event, fields, secret, now)
-    CobysLootSweeper.Debug.Log("TRACK", "Signal %s%s", event, secret and " (secret values)" or "")
+    CobysLootSweeper.Debug.Log("DIAG", "Signal %s%s", event, secret and " (secret values)" or "")
   elseif DELVE[event] then
     local d = Signals.CheckDelve(s, event)
     if d.active == true or d.lair == true then

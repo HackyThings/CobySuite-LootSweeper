@@ -39,25 +39,8 @@ local v = {}
 local sortKey, sortAscending = "when", false
 local search = ""
 
-local function Name(rec) return rec.link and rec.link:match("%[(.-)%]") or ("item " .. tostring(rec.itemID)) end
-
--- Gear's item level from its link (the looted copy's own level), cached per
--- link; nil for anything that isn't gear
-local levels = {}
-local function Level(rec)
-  local link = rec.link
-  if type(link) ~= "string" then return nil end
-  if levels[link] == nil then
-    local level = false
-    local ok, _, _, _, equipLoc = pcall(C_Item.GetItemInfoInstant, link)
-    if ok and CobysLootSweeper.Facts.IsGearSlot(equipLoc) then
-      local okL, actual = pcall(C_Item.GetDetailedItemLevelInfo, link)
-      if okL and type(actual) == "number" and actual > 0 then level = actual end
-    end
-    levels[link] = level
-  end
-  return levels[link] or nil
-end
+local function Name(rec) return Utilities.LinkName(rec.link, rec.itemID) end
+local function Level(rec) return Utilities.LinkLevel(rec.link) end
 local function OutcomeText(rec)
   if rec.outcome == nil then return "Waiting", U.Colors.LABEL_GRAY end
   if rec.outcome == "sold" then return "Sold for " .. Utilities.Money(rec.copper or 0), U.Colors.SAGE_GREEN end
@@ -138,14 +121,14 @@ function HistoryView.MenuFor(rec)
   return nil
 end
 
--- A History row's right-click: Ignore or Un-ignore that copy
+-- A History row's right-click: Hide From List or Un-ignore that copy
 function HistoryView.ShowMenu(owner, rec, anchor)
   local action = HistoryView.MenuFor(rec)
   if not action then return end
   CobysLootSweeper.UI.OpenMenu(owner, function(_, root)
     root:CreateTitle(Name(rec))
     if action == "ignore" then
-      root:CreateButton("Ignore", function()
+      root:CreateButton("Hide From List", function()
         local entry = CobysLootSweeper.Runs.Ledger().pile[rec.guid]
         if entry then entry.runName = rec.run end
         CobysLootSweeper.Runs.Ignore({ rec.guid })
@@ -157,16 +140,19 @@ function HistoryView.ShowMenu(owner, rec, anchor)
 end
 
 local clearPopup
+-- Built with the tab (HistoryView.Build, at load): never in combat
+local function BuildClear()
+  clearPopup = UI.CreateDialogPopup({
+    name = "CobysLootSweeperClearHistoryPopup", title = "Clear history?", width = 380, height = 150, danger = true,
+    icon = CobysLootSweeper.ICON,
+    body = "Every record and total on this tab is removed, for all runs. Loot still waiting to be sold keeps its record.",
+    confirmText = "Clear", cancelText = "Cancel", hidden = true,
+    onConfirm = function() CobysLootSweeper.History.Clear() end,
+  })
+end
+
 local function ConfirmClear()
-  if not clearPopup then
-    clearPopup = UI.CreateDialogPopup({
-      name = "CobysLootSweeperClearHistoryPopup", title = "Clear history?", width = 380, height = 150, danger = true,
-      icon = CobysLootSweeper.ICON,
-      body = "Every record and total on this tab is removed, for all runs. Loot still waiting to be sold is not touched.",
-      confirmText = "Clear", cancelText = "Cancel", hidden = true,
-      onConfirm = function() CobysLootSweeper.History.Clear() end,
-    })
-  end
+  if not clearPopup then BuildClear() end
   clearPopup:Show()
 end
 HistoryView._test = { ConfirmClear = ConfirmClear }
@@ -174,6 +160,7 @@ HistoryView._test = { ConfirmClear = ConfirmClear }
 -- Build(window, top, bottom, barTop): the table between the run bar and the
 -- footer; the search box on the run bar's row (barTop)
 function HistoryView.Build(window, top, bottom, barTop)
+  BuildClear()
   local frame = CreateFrame("Frame", nil, window)
   frame:SetPoint("TOPLEFT", window, "TOPLEFT", 12, top)
   frame:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -12, bottom)

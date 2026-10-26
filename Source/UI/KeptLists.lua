@@ -141,11 +141,11 @@ function KeptLists.CountText(c)
   return table.concat(parts, ", ", 1, #parts - 1) .. " and " .. parts[#parts]
 end
 
--- "Thrall - Illidan (12 kept, 2 blocked)"
+-- "Thrall - Illidan (12 kept, 3 remembered Sells, 2 blocked)"
 function KeptLists.CharacterLabel(c)
   local parts = {}
   if c.counts.keep > 0 then parts[#parts + 1] = c.counts.keep .. " kept" end
-  if c.counts.sell > 0 then parts[#parts + 1] = c.counts.sell .. " sold" end
+  if c.counts.sell > 0 then parts[#parts + 1] = c.counts.sell .. " remembered " .. (c.counts.sell == 1 and "Sell" or "Sells") end
   if c.counts.blocked > 0 then parts[#parts + 1] = c.counts.blocked .. " blocked" end
   if #parts == 0 then return c.name .. " (empty)" end
   return c.name .. " (" .. table.concat(parts, ", ") .. ")"
@@ -163,7 +163,16 @@ local function After(window)
 end
 
 -- Per character -> shared: whose lists everyone gets
+-- Each dialog is built on first use, never in combat (the settings window
+-- itself is built at load)
+local function InCombat()
+  if not InCombatLockdown() then return false end
+  CobysLootSweeper.Utilities.Message("Change Sharing... opens once combat ends.")
+  return true
+end
+
 local function OpenShare(window)
+  if not shareDialog and InCombat() then return end
   if not shareDialog then
     shareDialog = UI.CreateDialogPopup({
       name = "CobysLootSweeperShareListsPopup", title = "Share one set of lists?", width = 420, height = 210,
@@ -193,6 +202,7 @@ end
 
 -- Shared -> per character: everyone starts with a copy, or empty
 local function OpenSplit(window)
+  if not splitDialog and InCombat() then return end
   if not splitDialog then
     splitDialog = UI.CreateDialogPopup({
       name = "CobysLootSweeperSplitListsPopup", title = "Give each character its own lists?", width = 440, height = 170,
@@ -299,7 +309,7 @@ function KeptLists.Build(panel)
       return "Adds " .. KeptLists.CountText(Prefs.ImportCounts(key)) .. "."
     end,
     buttonText = "Add to My Lists",
-    buttonTooltip = "Adds their kept items, remembered Sell choices and blocked places to yours when you press Apply. Keep choices replace matching Sell choices; everything else of yours stays.",
+    buttonTooltip = "Adds their kept items, remembered Sells and blocked places to yours when you press Apply. Kept items replace matching remembered Sells; everything else of yours stays.",
     onClick = function(key, window)
       if key then Stage(window, Prefs.AddEdit(window:Get(KeptLists.KEY), "import", key)) end
     end,
@@ -314,10 +324,10 @@ function KeptLists.Build(panel)
               icon = ICONS.keep },
   })
 
-  panel:Section("Remembered Sell choices", { icon = ICONS.sell, subtitle = "Other protections still apply.",
+  panel:Section("Remembered Sell choices", { icon = ICONS.sell, subtitle = "From an earlier version: they no longer change how items are sorted.",
     count = function(window) return KeptLists.Count(window:Get(KeptLists.KEY), "sell") end })
   List(panel, "sell", {
-    removeTooltip = "Forget the remembered Sell: future copies are sorted as usual.",
+    removeTooltip = "Forget this remembered Sell. Nothing about how items are sorted changes.",
     empty = { title = "No remembered Sell choices",
               text = "Choices from an earlier version are listed here. Not Protected on a Protected row replaces them.", icon = ICONS.sell },
   })

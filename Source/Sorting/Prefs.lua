@@ -1,10 +1,13 @@
 -------------------------------------------------------------------------------
 -- Prefs: the player's lists: kept items, remembered Sells and blocked places
 --
--- Keep (the menu's Keep): every copy of the item ID is let go now and never
--- claimed again; Loot Sweeper doesn't list it any more. Sell: a copy's own
--- choice (entry.pref = "sell", gone with the entry), or remembered for the
--- item ID ("Remember Sell for future copies"). Blocked: instances (instance map
+-- Kept items (Keep from an earlier version, still editable under Your
+-- lists): every copy of the item ID is let go and never claimed again; Loot
+-- Sweeper doesn't list it any more. Sell: a copy's own choice (entry.pref =
+-- "sell", Not Protected on the row, gone with the entry). Remembered Sells
+-- for an item ID came from an earlier version's menu; they are kept and
+-- editable but no longer change how an item is sorted (Rules.Classify).
+-- Blocked: instances (instance map
 -- ID), zones (uiMapID; a blocked zone blocks the maps inside it), delves and
 -- quests (kept for later builds) are never tracked.
 --
@@ -189,13 +192,22 @@ local function Changed() CobysLootSweeper.EventBus:Fire(CobysLootSweeper.Events.
 
 function Prefs.IsKept(itemID) return itemID ~= nil and Prefs.Lists().keep[itemID] ~= nil end
 
--- The choice for this entry, and whether it is remembered for the item:
--- "sell" or nil (a kept item is never in the pile)
-function Prefs.For(entry)
+-- KeptCheck(): IsKept with the lists looked up once, for a loop over many
+-- entries (Ledger.DropKept)
+function Prefs.KeptCheck()
+  local keep = Prefs.Lists().keep
+  return function(itemID) return itemID ~= nil and keep[itemID] ~= nil end
+end
+
+-- For(entry, lists): the choice for this entry, and whether it is
+-- remembered for the item: "sell" or nil (a kept item is never in the
+-- pile). lists: Prefs.Lists() when the caller already has it (one lookup
+-- for a whole build of the view)
+function Prefs.For(entry, lists)
   if not entry then return nil end
   if entry.pref == "auto" then return nil end
   if entry.pref == Prefs.SELL then return Prefs.SELL, false end
-  if Prefs.Lists().sell[entry.itemID] ~= nil then return Prefs.SELL, true end
+  if (lists or Prefs.Lists()).sell[entry.itemID] ~= nil then return Prefs.SELL, true end
   return nil
 end
 

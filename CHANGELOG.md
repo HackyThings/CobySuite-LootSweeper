@@ -4,6 +4,27 @@ All notable changes to Coby's Loot Sweeper are documented here. Format follows [
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-10-25
+
+### Changed
+
+- **Your other addons** (`/ls addons`) now lists Coby's Coinrot, sorted A to Z, with new pictures of each addon.
+- **The "Trust an Auctionator price for" setting is gone.** It never changed which list an item lands on. Auction prices of any age still show as estimates, and the one-at-a-time panel still says how old a price is.
+- **Sorted columns** show an arrow beside the column's name instead of a letter.
+
+### Fixed
+
+- **Track this run?** no longer says that gear near what you wear stays protected: gear hasn't been held back for that since 0.0.4.
+- **History:** run loot that left your bags with nothing open and never came back (an opened box, a used-up stack) shows as Left after 14 days instead of Waiting for good. Clear History, and a full history trimming its oldest records, keep the records of loot still waiting to be sold.
+- **Sold elsewhere:** when the vendor's buyback list can't be read as the vendor opens, older sales there are no longer taken for new ones.
+- **Remembered Sells** from an earlier version no longer add "(remembered)" to a row's Why. They don't change how items are sorted, and Your lists now says so.
+- Performance improvements: the list is no longer rebuilt each time a vendor or the auction house loads item data for items that aren't your run loot.
+- Many smaller wording improvements: "No AH price" for loot with no estimate, "can't be auctioned" for bound and warbound items in the one-at-a-time panel, Hide From List on the Ignored and History tabs, and the guide and settings naming recipes, housing decor and appearance tokens among the protections.
+
+### Removed
+
+- Coby's Loot Sweeper no longer has a page under the game's Options > AddOns. Open its settings with `/ls settings` or the minimap's addon list.
+
 ## [1.0.1] - 2026-10-13
 
 ### Changed
