@@ -4,6 +4,12 @@ All notable changes to Coby's Loot Sweeper are documented here. Format follows [
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-31
+
+### Changed
+
+- Updated for World of Warcraft patch 12.1.7.
+
 ## [1.0.2] - 2026-10-25
 
 ### Changed

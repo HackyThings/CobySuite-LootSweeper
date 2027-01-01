@@ -13,6 +13,14 @@
 -------------------------------------------------------------------------------
 CobysLootSweeper.Data.Changelog = {
   {
+    version = "1.0.3",
+    title = "Patch 12.1.7",
+    date = "2026-12-31",
+    changed = {
+      "Updated for patch 12.1.7",
+    },
+  },
+  {
     version = "1.0.2",
     title = "Clearer history and fixes",
     date = "2026-10-25",
